@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Assessment Checker</title>
+
+<!-- PWA: installable home-screen app -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#1B2A4A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HR Checker">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+<style>
+  :root{
+    --ink:#1B2A4A;
+    --ink-soft:#2E3E60;
+    --paper:#FAF8F3;
+    --card:#FFFFFF;
+    --line:#E4DFD3;
+    --line-strong:#D3CCBB;
+    --text:#28303F;
+    --text-secondary:#5B6472;
+    --accent-check:#C9472B;
+    --accent-pass:#3F7D5C;
+    --accent-pending:#C08A2E;
+    --accent-review:#8256A6;
+    --shadow: 0 1px 2px rgba(27,42,74,.06), 0 4px 14px rgba(27,42,74,.05);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'IBM Plex Sans',sans-serif;background:var(--paper);color:var(--text);}
+  h1,h2,h3{font-family:'IBM Plex Serif',serif;color:var(--ink);margin:0;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  button{font-family:inherit;cursor:pointer;}
+  input,select,textarea{font-family:inherit;}
+
+  .app{display:flex;min-height:100vh;}
+
+  /* SIDEBAR */
+  .sidebar{width:220px;flex-shrink:0;background:var(--ink);color:#EDEBE3;display:flex;flex-direction:column;padding:24px 0;}
+  .brand{padding:0 20px 20px 20px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:12px;}
+  .brand .stamp{width:34px;height:34px;border:2px solid #C9A24A;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Serif',serif;font-weight:700;color:#C9A24A;font-size:15px;margin-bottom:8px;}
+  .brand h1{color:#fff;font-size:16px;letter-spacing:.3px;}
+  .brand .sub{font-size:11px;color:#A9B2C6;margin-top:2px;letter-spacing:.5px;text-transform:uppercase;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:11px 20px;font-size:14px;color:#C7CCDA;border-left:3px solid transparent;transition:.15s;}
+  .nav-item:hover{background:rgba(255,255,255,.05);color:#fff;}
+  .nav-item.active{background:rgba(255,255,255,.08);color:#fff;border-left-color:#C9A24A;font-weight:500;}
+  .nav-badge{margin-left:auto;background:var(--accent-check);color:#fff;font-size:10.5px;padding:1px 6px;border-radius:10px;font-family:'IBM Plex Mono',monospace;}
+  .sidebar-foot{margin-top:auto;padding:12px 20px 0 20px;font-size:11px;color:#7C86A0;border-top:1px solid rgba(255,255,255,.1);}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;}
+  .dot.online{background:#3F7D5C;} .dot.offline{background:#C9472B;}
+
+  /* MAIN */
+  .main{flex:1;padding:32px 40px;max-width:1200px;}
+  .view{display:none;} .view.active{display:block;}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;}
+  .page-head h2{font-size:24px;}
+  .page-head .desc{color:var(--text-secondary);font-size:13px;margin-top:4px;}
+
+  /* STAT CARDS */
+  .stats-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:32px;}
+  @media (max-width:1100px){.stats-grid{grid-template-columns:repeat(3,1fr);}}
+  .stat-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 16px 14px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+  .stat-card::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:var(--stat-color,#C9A24A);}
+  .stat-label{font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+  .stat-value{font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:600;color:var(--ink);}
+  .stat-value .unit{font-size:14px;color:var(--text-secondary);margin-left:2px;}
+
+  /* SIGNATURE: ticket stub row */
+  .stub-table{display:flex;flex-direction:column;gap:8px;}
+  .stub{display:grid;grid-template-columns:120px 1fr 90px 130px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:3px dashed var(--line-strong);border-radius:6px;padding:12px 16px;box-shadow:var(--shadow);position:relative;}
+  .stub::after{content:'';position:absolute;left:-3px;top:50%;width:8px;height:8px;background:var(--paper);border:1px solid var(--line);border-radius:50%;transform:translate(-50%,-50%);}
+  .stub .id{font-family:'IBM Plex Mono',monospace;color:var(--text-secondary);font-size:13px;}
+  .stub .name{font-weight:500;}
+  .stub .score{font-family:'IBM Plex Mono',monospace;font-weight:600;}
+  .stamp-badge{justify-self:end;font-family:'IBM Plex Serif',serif;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:4px 10px;border:2px solid currentColor;border-radius:4px;transform:rotate(-3deg);display:inline-block;}
+  .stamp-badge.pass{color:var(--accent-pass);}
+  .stamp-badge.fail{color:var(--accent-check);}
+  .stamp-badge.review{color:var(--accent-review);}
+  .stub-head{display:grid;grid-template-columns:120px 1fr 90px 130px;padding:0 16px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-secondary);margin-bottom:2px;}
+  .empty-note{color:var(--text-secondary);font-size:13px;padding:18px;text-align:center;border:1px dashed var(--line-strong);border-radius:8px;}
+
+  /* CARD / SECTION */
+  .section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px 24px;box-shadow:var(--shadow);margin-bottom:22px;}
+  .section h3{font-size:16px;margin-bottom:14px;}
+  .row{display:flex;gap:12px;flex-wrap:wrap;}
+  .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+  .field label{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-secondary);}
+  .field input, .field select, .field textarea{padding:8px 10px;border:1px solid var(--line-strong);border-radius:5px;font-size:13.5px;background:#fff;color:var(--text);}
+  .field textarea{resize:vertical;min-height:60px;}
+  .btn{border:none;border-radius:6px;padding:9px 16px;font-size:13.5px;font-weight:500;}
+  .btn-primary{background:var(--ink);color:#fff;}
+  .btn-primary:hover{background:var(--ink-soft);}
+  .btn-outline{background:transparent;border:1px solid var(--line-strong);color:var(--ink);}
+  .btn-outline:hover{background:var(--paper);}
+  .btn-danger{background:transparent;border:1px solid var(--accent-check);color:var(--accent-check);}
+  .btn-danger:hover{background:#FBEAE6;}
+  .btn-sm{padding:5px 10px;font-size:12px;}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--text-secondary);letter-spacing:.4px;border-bottom:1px solid var(--line);padding:8px 10px;}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);}
+
+  .qcard{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px;position:relative;}
+  .qcard .qnum{position:absolute;top:-10px;left:14px;background:var(--ink);color:#fff;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:2px 8px;border-radius:10px;}
+  .qtype-tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;padding:2px 7px;border-radius:4px;background:#EFEAE0;color:var(--ink-soft);margin-left:8px;}
+  .opt-row{display:flex;gap:8px;align-items:center;margin-bottom:6px;}
+
+  .tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:1px solid var(--line);}
+  .tab{padding:9px 16px;font-size:13.5px;color:var(--text-secondary);border-bottom:2px solid transparent;cursor:pointer;}
+  .tab.active{color:var(--ink);border-bottom-color:var(--accent-check);font-weight:500;}
+
+  .scan-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+  @media (max-width:900px){.scan-grid{grid-template-columns:1fr;}}
+  .dropzone{border:2px dashed var(--line-strong);border-radius:10px;padding:30px;text-align:center;color:var(--text-secondary);font-size:13.5px;background:#FFFEFB;}
+  .dropzone img{max-width:100%;border-radius:6px;margin-top:12px;}
+  .ocr-text{white-space:pre-wrap;font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:#0F1B33;color:#C9D3E8;padding:12px;border-radius:6px;max-height:200px;overflow:auto;}
+
+  .status-pill{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;}
+  .status-pill.completed{background:#E4F0EA;color:var(--accent-pass);}
+  .status-pill.pending_review{background:#F5EAD8;color:var(--accent-pending);}
+  .status-pill.synced{background:#E6EEF7;color:#2A5A8C;}
+  .status-pill.unsynced{background:#FBEAE6;color:var(--accent-check);}
+
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:8px;font-size:13.5px;box-shadow:var(--shadow);opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;z-index:999;}
+  .toast.show{opacity:1;transform:translateY(0);}
+
+  .helptext{font-size:12px;color:var(--text-secondary);line-height:1.5;}
+  .divider{height:1px;background:var(--line);margin:18px 0;}
+  code.inline{background:#EFEAE0;padding:1px 5px;border-radius:4px;font-family:'IBM Plex Mono',monospace;font-size:12px;}
+
+  .omr-wrap{position:relative;display:inline-block;max-width:100%;line-height:0;}
+  .omr-wrap img{max-width:100%;display:block;border-radius:6px;}
+  .omr-marker{position:absolute;width:22px;height:22px;margin-left:-11px;margin-top:-11px;border-radius:50%;background:rgba(201,71,43,.85);border:2px solid #fff;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.4);}
+  .omr-marker.calib{background:rgba(63,125,92,.9);}
+  .omr-wrap.picking{cursor:crosshair;}
+  .omr-col-chip{display:inline-flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line-strong);border-radius:6px;padding:6px 10px;margin:3px 4px 3px 0;font-size:12.5px;}
+  .pick-hint{background:#FFF7E4;border:1px solid #E9D6A0;color:#7A5B15;padding:8px 12px;border-radius:6px;font-size:13px;margin:8px 0;}
+
+  .nav-list{display:contents;}
+
+  /* ---------- MOBILE LAYOUT ---------- */
+  @media (max-width:768px){
+    .app{flex-direction:column;}
+    .sidebar{width:100%;padding:0;flex-direction:column;}
+    .brand{display:flex;flex-direction:row;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:0;}
+    .brand .stamp{width:28px;height:28px;font-size:12px;margin-bottom:0;flex-shrink:0;}
+    .brand h1{font-size:15px;}
+    .brand .sub{display:none;}
+
+    .nav-list{display:flex;overflow-x:auto;gap:8px;padding:10px 14px 12px;-webkit-overflow-scrolling:touch;}
+    .nav-item{flex:0 0 auto;white-space:nowrap;border-left:none;border-radius:20px;padding:8px 16px;background:rgba(255,255,255,.07);}
+    .nav-item.active{background:#C9A24A;color:#1B2A4A;font-weight:700;}
+    .nav-item:not(.active):hover{background:rgba(255,255,255,.12);}
+
+    .sidebar-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px 12px;border-top:1px solid rgba(255,255,255,.1);margin-top:0;font-size:11px;}
+    .sidebar-foot #installBtn{width:auto;margin-bottom:0;padding:6px 12px;order:3;}
+
+    .main{padding:18px 16px;max-width:100%;}
+    .page-head{flex-wrap:wrap;gap:10px;align-items:flex-start;}
+    .page-head h2{font-size:20px;}
+
+    .stats-grid{grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:22px;}
+    .stat-card{padding:12px 12px 10px;}
+    .stat-value{font-size:20px;}
+
+    .stub-head{display:none;}
+    .stub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border-left:3px dashed var(--line-strong);}
+    .stub .name{order:1;flex:1 1 100%;font-weight:600;}
+    .stub .id{order:2;font-size:11px;}
+    .stub .score{order:3;}
+    .stamp-badge{order:4;margin-left:auto;transform:rotate(-2deg);}
+
+    .scan-grid{gap:14px;}
+    .section{padding:16px;}
+
+    .section table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    .section table thead, .section table tbody{white-space:nowrap;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="brand">
+      <div class="stamp">HR</div>
+      <h1>Assessment Checker</h1>
+      <div class="sub">Training &amp; Evaluation</div>
+    </div>
+    <div class="nav-list" id="navList">
+      <div class="nav-item active" data-view="dashboard">📊 Dashboard</div>
+      <div class="nav-item" data-view="scan">🖨️ Scan Answer Sheet</div>
+      <div class="nav-item" data-view="keys">🗝️ Answer Keys</div>
+      <div class="nav-item" data-view="employees">👥 Employees</div>
+      <div class="nav-item" data-view="records">📁 Records <span class="nav-badge" id="pendingBadge">0</span></div>
+      <div class="nav-item" data-view="settings">⚙️ Settings</div>
+    </div>
+    <div class="sidebar-foot">
+      <button id="installBtn" class="btn btn-outline btn-sm" style="display:none;width:100%;margin-bottom:10px;color:#EDEBE3;border-color:rgba(255,255,255,.3);" onclick="triggerInstall()">📲 Install App</button>
+      <div><span class="dot" id="netDot"></span><span id="netLabel">Checking...</span></div>
+      <div style="margin-top:6px;" id="syncLabel">All synced</div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- DASHBOARD -->
+    <div class="view active" id="view-dashboard">
+      <div class="page-head">
+        <div><h2>HR Assessment Dashboard</h2><div class="desc">Overview of today's testing activity and overall evaluation performance.</div></div>
+        <button class="btn btn-primary" onclick="go('scan')">+ Scan Answer Sheet</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card" style="--stat-color:#1B2A4A"><div class="stat-label">Employees Tested Today</div><div class="stat-value" id="statTestedToday">0</div></div>
+        <div class="stat-card" style="--stat-color:#C08A2E"><div class="stat-label">Pending Answer Sheets</div><div class="stat-value" id="statPending">0</div></div>
+        <div class="stat-card" style="--stat-color:#5B6472"><div class="stat-label">Avg Pre-test Score</div><div class="stat-value" id="statPre">–<span class="unit">%</span></div></div>
+        <div class="stat-card" style="--stat-color:#5B6472"><div class="stat-label">Avg Post-test Score</div><div class="stat-value" id="statPost">–<span class="unit">%</span></div></div>
+        <div class="stat-card" style="--stat-color:#3F7D5C"><div class="stat-label">Pass Rate</div><div class="stat-value" id="statPass">–<span class="unit">%</span></div></div>
+        <div class="stat-card" style="--stat-color:#8256A6"><div class="stat-label">Evaluation Rate</div><div class="stat-value" id="statEval">–<span class="unit">%</span></div></div>
+      </div>
+
+      <div class="section">
+        <h3>Recent Scans</h3>
+        <div class="stub-head"><div>Employee ID</div><div>Name</div><div>Score</div><div>Status</div></div>
+        <div class="stub-table" id="recentScans"></div>
+      </div>
+    </div>
+
+    <!-- SCAN -->
+    <div class="view" id="view-scan">
+      <div class="page-head"><div><h2>Scan Answer Sheet</h2><div class="desc">Upload a photo or scan of a completed answer sheet. Works for printed bubble sheets and handwritten sheets alike — verify OCR results before saving.</div></div></div>
+
+      <div class="section">
+        <div class="row">
+          <div class="field" style="flex:1;min-width:220px;">
+            <label>Test / Answer Key</label>
+            <select id="scanTestSelect" onchange="onScanTestChange()"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="scan-grid">
+        <div class="section">
+          <h3>1. Upload Sheet Image</h3>
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept="image/*" capture="environment" style="display:none" onchange="handleFile(this.files[0])">
+            <div id="dzPrompt">Click to upload a photo/scan of the answer sheet<br><span class="helptext">JPG or PNG. A clearer, well-lit photo reads better.</span></div>
+            <button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="document.getElementById('fileInput').click()">Choose Image</button>
+            <img id="preview" style="display:none">
+          </div>
+          <div class="divider"></div>
+          <div id="ocrBlock">
+            <button class="btn btn-primary" id="runOcrBtn" onclick="runOCR()" disabled>Run OCR Scan</button>
+            <span class="helptext" id="ocrStatus" style="margin-left:10px;"></span>
+            <div class="divider"></div>
+            <label style="font-size:11px;text-transform:uppercase;color:var(--text-secondary);letter-spacing:.4px;">Extracted Text (for reference)</label>
+            <div class="ocr-text" id="ocrText" style="margin-top:6px;">No scan yet.</div>
+          </div>
+          <div id="omrScanBlock" style="display:none;">
+            <button class="btn btn-primary" id="detectCornersBtn" onclick="omrScanDetect()" disabled>Detect Corners</button>
+            <span class="helptext" id="omrScanStatus" style="margin-left:10px;"></span>
+            <div id="omrScanPickHint" class="pick-hint" style="display:none;"></div>
+            <div id="omrScanWrap" style="margin-top:10px;"></div>
+            <div class="row" style="margin-top:10px;" id="omrScanCornerBtns"></div>
+            <button class="btn btn-primary" id="omrScoreBtn" style="margin-top:10px;display:none;" onclick="omrScoreSheet()">Score Multiple Choice</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>2. Verify Employee &amp; Answers</h3>
+          <div class="field">
+            <label>Find Employee (type ID or name)</label>
+            <input id="empPicker" list="employeeDatalist" placeholder="Start typing an ID or name..." onchange="onEmployeePicked()">
+            <datalist id="employeeDatalist"></datalist>
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1;"><label>Employee ID</label><input id="empId" placeholder="e.g. EMP-0231"></div>
+            <div class="field" style="flex:1;"><label>Employee Name</label><input id="empName" placeholder="e.g. Juan Dela Cruz"></div>
+          </div>
+          <p class="helptext">Pick from the directory above (fastest, no typos) or fill these in manually if someone's not listed yet — add them permanently under <strong>Employees</strong>.</p>
+          <div class="field"><label>Test Phase</label>
+            <select id="scanPhase"><option value="Pre-test">Pre-test</option><option value="Post-test">Post-test</option></select>
+          </div>
+          <div class="divider"></div>
+          <div id="answerFields"><div class="empty-note">Select a test above to load its questions.</div></div>
+          <div class="divider"></div>
+          <div class="row" style="justify-content:space-between;align-items:center;">
+            <div><strong id="livePercent" class="mono">–</strong> <span class="helptext">estimated score</span></div>
+            <button class="btn btn-primary" onclick="saveRecord()">Save Result</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANSWER KEYS -->
+    <div class="view" id="view-keys">
+      <div class="page-head">
+        <div><h2>Manage Answer Keys</h2><div class="desc">Create and edit the answer keys used to auto-grade scanned sheets.</div></div>
+        <button class="btn btn-primary" onclick="newTest()">+ New Answer Key</button>
+      </div>
+      <div class="tabs" id="keyTabs"></div>
+      <div id="keyEditor"></div>
+    </div>
+
+    <!-- EMPLOYEES -->
+    <div class="view" id="view-employees">
+      <div class="page-head"><div><h2>Employees</h2><div class="desc">Keep this list matched to your spreadsheet's Employee ID and Name so scanning can look employees up instantly — no OCR needed for identity.</div></div></div>
+
+      <div class="section">
+        <h3>Add One Employee</h3>
+        <div class="row">
+          <div class="field" style="flex:1;"><label>Employee ID</label><input id="newEmpId" placeholder="e.g. EMP-0231"></div>
+          <div class="field" style="flex:1;"><label>Name</label><input id="newEmpName" placeholder="e.g. Juan Dela Cruz"></div>
+          <div class="field" style="align-self:flex-end;"><button class="btn btn-primary" onclick="addEmployeeManual()">+ Add</button></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>Bulk Import from Spreadsheet</h3>
+        <p class="helptext">Copy the Employee ID and Name columns from your Google Sheet and paste them below (tab or comma separated, one employee per line). Existing IDs get updated, not duplicated.</p>
+        <div class="field"><textarea id="bulkEmployees" rows="5" placeholder="EMP-0231, Juan Dela Cruz&#10;EMP-0232, Maria Santos"></textarea></div>
+        <button class="btn btn-primary btn-sm" onclick="importEmployeesBulk()">Import List</button>
+      </div>
+
+      <div class="section">
+        <div class="row" style="justify-content:space-between;align-items:center;">
+          <h3 style="margin-bottom:0;">Directory (<span id="empCount">0</span>)</h3>
+          <input id="empSearch" placeholder="Search ID or name..." style="max-width:220px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:5px;" oninput="renderEmployeesTable()">
+        </div>
+        <div class="divider"></div>
+        <table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th></th></tr></thead>
+          <tbody id="employeesTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- RECORDS -->
+    <div class="view" id="view-records">
+      <div class="page-head"><div><h2>Records</h2><div class="desc">All scanned results. Essay questions must be scored manually here or during scanning.</div></div>
+        <div class="row">
+          <button class="btn btn-outline" onclick="exportJSON()">Export Backup</button>
+          <button class="btn btn-outline" onclick="document.getElementById('importFile').click()">Import Backup</button>
+          <input type="file" id="importFile" accept="application/json" style="display:none" onchange="importJSON(this.files[0])">
+        </div>
+      </div>
+      <div class="section">
+        <table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Test</th><th>Phase</th><th>Score</th><th>Status</th><th>Sync</th><th></th></tr></thead>
+          <tbody id="recordsTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="view" id="view-settings">
+      <div class="page-head"><div><h2>Settings</h2><div class="desc">Connect this app to Google Sheets and manage local data.</div></div></div>
+
+      <div class="section">
+        <h3>Google Sheets Sync (free — no paid API key)</h3>
+        <p class="helptext">This app pushes results to a Google Sheet using a free <strong>Google Apps Script Web App</strong> — no billing, no API key required. See the included <code class="inline">setup-google-sheet.md</code> file for the 5-minute setup. Paste the deployed Web App URL below.</p>
+        <div class="field" style="max-width:520px;"><label>Apps Script Web App URL</label><input id="scriptUrl" placeholder="https://script.google.com/macros/s/XXXX/exec"></div>
+        <button class="btn btn-primary btn-sm" onclick="saveSettings()">Save</button>
+        <button class="btn btn-outline btn-sm" onclick="syncNow()">Sync Pending Now</button>
+        <span class="helptext" id="syncStatusMsg" style="margin-left:8px;"></span>
+      </div>
+
+      <div class="section">
+        <h3>Scoring</h3>
+        <div class="field" style="max-width:220px;"><label>Default Passing Score (%)</label><input id="passingScore" type="number" min="0" max="100"></div>
+        <button class="btn btn-primary btn-sm" onclick="saveSettings()">Save</button>
+      </div>
+
+      <div class="section">
+        <h3>Data</h3>
+        <p class="helptext">All data is stored locally in this browser (works fully offline). Use Export regularly as a backup, especially before clearing browser data.</p>
+        <button class="btn btn-danger btn-sm" onclick="clearAllData()">Clear All Local Data</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- STORAGE ---------- */
+const DB_KEYS = {tests:'hrapp_tests', records:'hrapp_records', settings:'hrapp_settings'};
+function load(key, fallback){ try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }catch(e){ return fallback; } }
+function save(key, val){ localStorage.setItem(key, JSON.stringify(val)); }
+
+let tests = load(DB_KEYS.tests, []);
+let records = load(DB_KEYS.records, []);
+let settings = load(DB_KEYS.settings, {scriptUrl:'', passingScore:75});
+let employees = load('hrapp_employees', []);
+
+let activeKeyTestId = null;
+let currentOcrText = '';
+let currentImageData = null;
+
+/* ---------- NAV ---------- */
+document.querySelectorAll('.nav-item').forEach(el=>{
+  el.addEventListener('click', ()=> go(el.dataset.view));
+});
+function go(view){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===view));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+view).classList.add('active');
+  if(view==='dashboard') renderDashboard();
+  if(view==='keys') renderKeysView();
+  if(view==='employees') renderEmployeesTable();
+  if(view==='records') renderRecordsView();
+  if(view==='scan') { renderScanTestOptions(); refreshEmployeeDatalist(); }
+  if(view==='settings') { document.getElementById('scriptUrl').value = settings.scriptUrl||''; document.getElementById('passingScore').value = settings.passingScore ?? 75; }
+}
+
+/* ---------- TOAST ---------- */
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2400); }
+
+/* ---------- NETWORK STATUS ---------- */
+function updateNetStatus(){
+  const online = navigator.onLine;
+  document.getElementById('netDot').className = 'dot ' + (online?'online':'offline');
+  document.getElementById('netLabel').textContent = online ? 'Online' : 'Offline (saving locally)';
+  if(online) syncNow(true);
+}
+window.addEventListener('online', updateNetStatus);
+window.addEventListener('offline', updateNetStatus);
+
+/* ---------- ANSWER KEYS ---------- */
+function newTest(){
+  const t = {id:'t'+Date.now(), name:'New Test', passingScore: settings.passingScore||75, questions:[]};
+  tests.push(t); save(DB_KEYS.tests, tests); activeKeyTestId=t.id; renderKeysView();
+}
+function deleteTest(id){
+  if(!confirm('Delete this answer key? This will not delete saved records.')) return;
+  tests = tests.filter(t=>t.id!==id); save(DB_KEYS.tests, tests);
+  if(activeKeyTestId===id) activeKeyTestId = tests[0]?.id || null;
+  renderKeysView();
+}
+function addQuestion(testId, type){
+  const t = tests.find(x=>x.id===testId); if(!t) return;
+  const q = {id:'q'+Date.now()+Math.floor(Math.random()*999), type, text:'', points: type==='essay'?10:1, options:['Option A','Option B','Option C','Option D'], correct: type==='mcq'?'A': type==='truefalse'?'True':''};
+  t.questions.push(q); save(DB_KEYS.tests, tests); renderKeysView();
+}
+function removeQuestion(testId,qid){
+  const t = tests.find(x=>x.id===testId); if(!t) return;
+  t.questions = t.questions.filter(q=>q.id!==qid); save(DB_KEYS.tests, tests); renderKeysView();
+}
+function updateTestField(testId, field, value){
+  const t = tests.find(x=>x.id===testId); if(!t) return;
+  t[field] = value; save(DB_KEYS.tests, tests);
+}
+function updateQuestionField(testId, qid, field, value){
+  const t = tests.find(x=>x.id===testId); const q = t?.questions.find(q=>q.id===qid); if(!q) return;
+  q[field]=value; save(DB_KEYS.tests, tests);
+}
+function updateOption(testId,qid,idx,value){
+  const t = tests.find(x=>x.id===testId); const q = t?.questions.find(q=>q.id===qid); if(!q) return;
+  q.options[idx]=value; save(DB_KEYS.tests, tests); renderKeysView();
+}
+
+function renderKeysView(){
+  const tabs = document.getElementById('keyTabs');
+  if(!activeKeyTestId && tests.length) activeKeyTestId = tests[0].id;
+  tabs.innerHTML = tests.map(t=>`<div class="tab ${t.id===activeKeyTestId?'active':''}" onclick="activeKeyTestId='${t.id}';renderKeysView()">${escapeHtml(t.name)}</div>`).join('') || '<span class="helptext">No answer keys yet.</span>';
+
+  const editor = document.getElementById('keyEditor');
+  const t = tests.find(x=>x.id===activeKeyTestId);
+  if(!t){ editor.innerHTML = '<div class="empty-note">Create an answer key to get started.</div>'; return; }
+
+  editor.innerHTML = `
+    <div class="section">
+      <div class="row">
+        <div class="field" style="flex:2;min-width:220px;"><label>Test Name</label><input value="${escapeAttr(t.name)}" onchange="updateTestField('${t.id}','name',this.value); renderKeysView()"></div>
+        <div class="field" style="width:160px;"><label>Passing Score (%)</label><input type="number" value="${t.passingScore}" onchange="updateTestField('${t.id}','passingScore', parseFloat(this.value)||0)"></div>
+        <div class="field" style="align-self:flex-end;"><button class="btn btn-danger btn-sm" onclick="deleteTest('${t.id}')">Delete Key</button></div>
+      </div>
+      <div class="field" style="max-width:320px;">
+        <label>Multiple-Choice Answer Sheet Type</label>
+        <select onchange="updateTestField('${t.id}','sheetType',this.value); renderKeysView()">
+          <option value="text" ${t.sheetType!=='bubble'?'selected':''}>Written / typed sheet (OCR-assisted)</option>
+          <option value="bubble" ${t.sheetType==='bubble'?'selected':''}>Bubble sheet (auto-scored, like ZipGrade forms)</option>
+        </select>
+      </div>
+      <p class="helptext">This only changes how <strong>Multiple Choice</strong> questions are scanned. True/False, Enumeration, and Essay always work the same way regardless of this setting.</p>
+    </div>
+    ${t.sheetType==='bubble' ? renderOmrCalibrationSection(t) : ''}
+    <div class="section">
+      <h3>Questions (${t.questions.length})</h3>
+      <div id="qlist"></div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-outline btn-sm" onclick="addQuestion('${t.id}','mcq')">+ Multiple Choice</button>
+        <button class="btn btn-outline btn-sm" onclick="addQuestion('${t.id}','truefalse')">+ True/False</button>
+        <button class="btn btn-outline btn-sm" onclick="addQuestion('${t.id}','enumeration')">+ Enumeration</button>
+        <button class="btn btn-outline btn-sm" onclick="addQuestion('${t.id}','essay')">+ Essay</button>
+      </div>
+    </div>
+  `;
+  const qlist = document.getElementById('qlist');
+  qlist.innerHTML = t.questions.map((q,i)=>renderQuestionEditor(t,q,i)).join('') || '<div class="empty-note">No questions yet — add one below.</div>';
+
+  if(t.sheetType==='bubble'){
+    if(omrCalib.testId===t.id && omrCalib.img){ omrRenderRefImage(); omrRenderMarkers(); }
+    omrRenderColumnsList();
+  }
+}
+
+function renderQuestionEditor(t,q,i){
+  const typeLabel = {mcq:'Multiple Choice', truefalse:'True / False', enumeration:'Enumeration', essay:'Essay (manual)'}[q.type];
+  let body = '';
+  if(q.type==='mcq'){
+    body = q.options.map((o,idx)=>`
+      <div class="opt-row">
+        <input type="radio" name="correct_${q.id}" ${q.correct===String.fromCharCode(65+idx)?'checked':''} onchange="updateQuestionField('${t.id}','${q.id}','correct','${String.fromCharCode(65+idx)}')">
+        <span class="mono" style="width:18px;">${String.fromCharCode(65+idx)}</span>
+        <input style="flex:1" value="${escapeAttr(o)}" onchange="updateOption('${t.id}','${q.id}',${idx},this.value)">
+      </div>`).join('') + `<button class="btn btn-outline btn-sm" style="margin-top:4px" onclick="(function(){const tt=tests.find(x=>x.id==='${t.id}');const qq=tt.questions.find(x=>x.id==='${q.id}');qq.options.push('New option');save(DB_KEYS.tests,tests);renderKeysView();})()">+ Option</button>`;
+  } else if(q.type==='truefalse'){
+    body = `<div class="field" style="max-width:160px;"><label>Correct Answer</label>
+      <select onchange="updateQuestionField('${t.id}','${q.id}','correct',this.value)">
+        <option value="True" ${q.correct==='True'?'selected':''}>True</option>
+        <option value="False" ${q.correct==='False'?'selected':''}>False</option>
+      </select></div>`;
+  } else if(q.type==='enumeration'){
+    body = `<div class="field"><label>Acceptable Answers (comma-separated; use | for synonyms, e.g. Manila|Metro Manila)</label>
+      <textarea onchange="updateQuestionField('${t.id}','${q.id}','correct',this.value)">${escapeHtml(q.correct)}</textarea></div>`;
+  } else if(q.type==='essay'){
+    body = `<div class="helptext">Essay answers are OCR-transcribed for reference but always require a manual score during scanning or in Records.</div>
+      <div class="field"><label>Rubric / Notes (optional)</label><textarea onchange="updateQuestionField('${t.id}','${q.id}','rubric',this.value)">${escapeHtml(q.rubric||'')}</textarea></div>`;
+  }
+  return `
+    <div class="qcard">
+      <div class="qnum">Q${i+1}</div>
+      <div class="row" style="justify-content:space-between;">
+        <div style="flex:1;"><input style="width:100%;border:none;font-weight:500;font-size:14px;background:transparent;" placeholder="Question text" value="${escapeAttr(q.text)}" onchange="updateQuestionField('${t.id}','${q.id}','text',this.value)"></div>
+        <div class="row" style="align-items:center;">
+          <span class="qtype-tag">${typeLabel}</span>
+          <input class="mono" type="number" min="0" style="width:55px;margin-left:8px;" value="${q.points}" onchange="updateQuestionField('${t.id}','${q.id}','points', parseFloat(this.value)||0)" title="points">
+          <button class="btn btn-danger btn-sm" style="margin-left:8px;" onclick="removeQuestion('${t.id}','${q.id}')">✕</button>
+        </div>
+      </div>
+      <div style="margin-top:8px;">${body}</div>
+    </div>`;
+}
+
+/* ---------- EMPLOYEES ---------- */
+function saveEmployees(){ save('hrapp_employees', employees); }
+function addEmployeeManual(){
+  const id = document.getElementById('newEmpId').value.trim();
+  const name = document.getElementById('newEmpName').value.trim();
+  if(!id || !name){ toast('Enter both an Employee ID and Name.'); return; }
+  upsertEmployee(id, name);
+  document.getElementById('newEmpId').value=''; document.getElementById('newEmpName').value='';
+  renderEmployeesTable();
+  toast('Employee added.');
+}
+function upsertEmployee(id, name){
+  const existing = employees.find(e=>e.employeeId.toLowerCase()===id.toLowerCase());
+  if(existing) existing.name = name;
+  else employees.push({employeeId:id, name});
+  saveEmployees();
+}
+function importEmployeesBulk(){
+  const raw = document.getElementById('bulkEmployees').value;
+  const lines = raw.split('\n').map(l=>l.trim()).filter(Boolean);
+  let count=0;
+  lines.forEach(line=>{
+    const parts = line.split(/\t|,/).map(s=>s.trim()).filter(Boolean);
+    if(parts.length>=2){ upsertEmployee(parts[0], parts.slice(1).join(', ')); count++; }
+  });
+  document.getElementById('bulkEmployees').value='';
+  renderEmployeesTable();
+  toast(count ? `Imported ${count} employee(s).` : 'No valid rows found — use "ID, Name" per line.');
+}
+function deleteEmployee(id){
+  employees = employees.filter(e=>e.employeeId!==id);
+  saveEmployees(); renderEmployeesTable();
+}
+function renderEmployeesTable(){
+  const countEl = document.getElementById('empCount');
+  if(countEl) countEl.textContent = employees.length;
+  const tbody = document.getElementById('employeesTable');
+  if(!tbody) return;
+  const q = (document.getElementById('empSearch')?.value || '').toLowerCase();
+  const filtered = employees.filter(e => !q || e.employeeId.toLowerCase().includes(q) || e.name.toLowerCase().includes(q));
+  tbody.innerHTML = filtered.map(e=>`
+    <tr><td class="mono">${escapeHtml(e.employeeId)}</td><td>${escapeHtml(e.name)}</td>
+    <td><button class="btn btn-danger btn-sm" onclick="deleteEmployee('${escapeAttr(e.employeeId)}')">Remove</button></td></tr>
+  `).join('') || `<tr><td colspan="3" class="empty-note">No employees yet — add one above or import from your spreadsheet.</td></tr>`;
+  refreshEmployeeDatalist();
+}
+function refreshEmployeeDatalist(){
+  const dl = document.getElementById('employeeDatalist');
+  if(!dl) return;
+  dl.innerHTML = employees.map(e=>`<option value="${escapeAttr(e.employeeId)} — ${escapeAttr(e.name)}">`).join('');
+}
+function onEmployeePicked(){
+  const val = document.getElementById('empPicker').value;
+  const m = val.split(' — ');
+  if(m.length===2){
+    const found = employees.find(e=>e.employeeId===m[0].trim());
+    if(found){ document.getElementById('empId').value = found.employeeId; document.getElementById('empName').value = found.name; return; }
+  }
+  // no exact directory match — allow free typing to still flow into name/id via manual fields below
+}
+
+/* ---------- OMR GEOMETRY ENGINE ---------- */
+function computeHomography(src, dst){
+  const A=[], b=[];
+  for(let i=0;i<4;i++){
+    const x=src[i][0], y=src[i][1], X=dst[i][0], Y=dst[i][1];
+    A.push([x,y,1,0,0,0,-x*X,-y*X]); b.push(X);
+    A.push([0,0,0,x,y,1,-x*Y,-y*Y]); b.push(Y);
+  }
+  const h = solveLinear8(A,b);
+  return [h[0],h[1],h[2], h[3],h[4],h[5], h[6],h[7],1];
+}
+function applyH(H,x,y){
+  const X = H[0]*x+H[1]*y+H[2];
+  const Y = H[3]*x+H[4]*y+H[5];
+  const W = H[6]*x+H[7]*y+H[8];
+  return [X/W, Y/W];
+}
+function solveLinear8(A,b){
+  const n=8;
+  const M = A.map((row,i)=>row.concat([b[i]]));
+  for(let col=0; col<n; col++){
+    let piv=col;
+    for(let r=col+1;r<n;r++){ if(Math.abs(M[r][col])>Math.abs(M[piv][col])) piv=r; }
+    const tmp=M[col]; M[col]=M[piv]; M[piv]=tmp;
+    const pivVal = M[col][col] || 1e-9;
+    for(let c=col;c<=n;c++) M[col][c]/=pivVal;
+    for(let r=0;r<n;r++){
+      if(r===col) continue;
+      const factor = M[r][col];
+      if(!factor) continue;
+      for(let c=col;c<=n;c++) M[r][c]-=factor*M[col][c];
+    }
+  }
+  return M.map(row=>row[n]);
+}
+function dist(a,b){ return Math.sqrt((a[0]-b[0])**2 + (a[1]-b[1])**2); }
+
+function makeWorkingCanvas(imgEl, maxDim){
+  const nw = imgEl.naturalWidth, nh = imgEl.naturalHeight;
+  const scale = Math.min(1, maxDim/Math.max(nw,nh));
+  const w = Math.max(1,Math.round(nw*scale)), h = Math.max(1,Math.round(nh*scale));
+  const canvas = document.createElement('canvas'); canvas.width=w; canvas.height=h;
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+  ctx.drawImage(imgEl,0,0,w,h);
+  return {canvas, ctx, scale, w, h, nw, nh};
+}
+
+// Detects the 4 large black corner squares. Returns {TL,TR,BL,BR} in NATURAL pixel coords (or null per corner).
+function detectCorners(imgEl){
+  const {ctx, scale, w, h} = makeWorkingCanvas(imgEl, 900);
+  const data = ctx.getImageData(0,0,w,h).data;
+  const dark = new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const r=data[i*4], g=data[i*4+1], bl=data[i*4+2];
+    const gray = r*0.299+g*0.587+bl*0.114;
+    dark[i] = gray < 110 ? 1 : 0;
+  }
+  function largestBlob(x0,x1,y0,y1){
+    const visited = new Uint8Array(w*h);
+    let best=null;
+    for(let y=y0;y<y1;y++){
+      for(let x=x0;x<x1;x++){
+        const idx=y*w+x;
+        if(!dark[idx] || visited[idx]) continue;
+        const stack=[idx]; visited[idx]=1;
+        let sumX=0,sumY=0,count=0,minX=x,maxX=x,minY=y,maxY=y;
+        while(stack.length){
+          const cur = stack.pop();
+          const cy=(cur/w)|0, cx=cur-cy*w;
+          sumX+=cx; sumY+=cy; count++;
+          if(cx<minX)minX=cx; if(cx>maxX)maxX=cx; if(cy<minY)minY=cy; if(cy>maxY)maxY=cy;
+          const cand=[cur-1,cur+1,cur-w,cur+w];
+          for(const n of cand){
+            if(n<0||n>=w*h||visited[n]||!dark[n]) continue;
+            const ny=(n/w)|0, nx=n-ny*w;
+            if(Math.abs(nx-cx)<=1 && Math.abs(ny-cy)<=1){ visited[n]=1; stack.push(n); }
+          }
+        }
+        if(!best || count>best.count) best={cx:sumX/count, cy:sumY/count, w:maxX-minX, h:maxY-minY, count};
+      }
+    }
+    return best;
+  }
+  const qw = Math.round(w*0.30), qh = Math.round(h*0.20);
+  const regions = { TL:[0,qw,0,qh], TR:[w-qw,w,0,qh], BL:[0,qw,h-qh,h], BR:[w-qw,w,h-qh,h] };
+  const out = {};
+  for(const key in regions){
+    const [x0,x1,y0,y1] = regions[key];
+    const b = largestBlob(x0,x1,y0,y1);
+    out[key] = (b && b.count>40 && b.w>4 && b.h>4 && b.w/b.h>0.5 && b.w/b.h<2) ? {x:b.cx/scale, y:b.cy/scale} : null;
+  }
+  return out;
+}
+
+function getNaturalClickCoords(imgEl, evt){
+  const rect = imgEl.getBoundingClientRect();
+  const cssX = evt.clientX - rect.left, cssY = evt.clientY - rect.top;
+  return [cssX*(imgEl.naturalWidth/rect.width), cssY*(imgEl.naturalHeight/rect.height)];
+}
+
+/* ---------- OMR CALIBRATION (Answer Keys view) ---------- */
+let omrCalib = { testId:null, img:null, natW:0, natH:0, corners:null, pending:null };
+let omrPickMode = null;
+
+function renderOmrCalibrationSection(t){
+  return `
+    <div class="section">
+      <h3>Bubble Sheet Calibration</h3>
+      <p class="helptext">Do this once per test. Upload one clear, straight-on photo of this exact answer sheet (blank or filled) — the app finds the 4 black corner squares automatically, then you tap 3 bubbles per column to teach it where each set of items lives. After that, every scan of this test scores Multiple Choice automatically.</p>
+      <div class="field" style="max-width:320px;"><label>Reference Photo</label><input type="file" accept="image/*" onchange="omrOnRefFile('${t.id}', this.files[0])"></div>
+      <div id="omrPickHint" class="pick-hint" style="display:none;"></div>
+      <div id="omrRefWrap" style="margin-top:10px;min-height:20px;">
+        <div class="empty-note">No reference photo loaded yet for this test.</div>
+      </div>
+      <div class="row" style="margin-top:12px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="width:110px;"><label>From Item #</label><input type="number" id="omrColStart" min="1"></div>
+        <div class="field" style="width:110px;"><label>To Item #</label><input type="number" id="omrColEnd" min="1"></div>
+        <div class="field"><button class="btn btn-outline btn-sm" onclick="omrStartAddColumn()">+ Add Column (tap 3 bubbles)</button></div>
+      </div>
+      <div class="row" style="flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="omrStartFixCorner('TL')">Fix Corner 1 (top-left)</button>
+        <button class="btn btn-outline btn-sm" onclick="omrStartFixCorner('TR')">Fix Corner 2 (top-right)</button>
+        <button class="btn btn-outline btn-sm" onclick="omrStartFixCorner('BR')">Fix Corner 3 (bottom-right)</button>
+        <button class="btn btn-outline btn-sm" onclick="omrStartFixCorner('BL')">Fix Corner 4 (bottom-left)</button>
+      </div>
+      <div style="margin-top:12px;"><strong style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.4px;">Calibrated Columns</strong></div>
+      <div id="omrColumnsList" style="margin-top:6px;"></div>
+      <p class="helptext" style="margin-top:10px;">Your Multiple Choice questions are matched to sheet item numbers <strong>in the order they appear in this answer key</strong> (1st MCQ question = item 1, 2nd = item 2, and so on) — True/False, Enumeration, and Essay questions don't consume an item number.</p>
+    </div>
+  `;
+}
+
+function omrOnRefFile(testId, file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    const img = new Image();
+    img.onload = ()=>{
+      omrCalib = { testId, img, natW: img.naturalWidth, natH: img.naturalHeight, corners: detectCorners(img), pending: null };
+      omrRenderRefImage(); omrRenderMarkers(); omrRenderColumnsList();
+      const missing = ['TL','TR','BR','BL'].filter(k=>!omrCalib.corners[k]);
+      toast(missing.length ? 'Loaded — could not auto-find all 4 corners, use "Fix Corner" to set them manually.' : 'Loaded — corners detected. Now add a column and tap 3 bubbles.');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function omrRenderRefImage(){
+  const wrap = document.getElementById('omrRefWrap');
+  if(!wrap || !omrCalib.img) return;
+  wrap.innerHTML=''; wrap.classList.add('omr-wrap');
+  const imgEl = document.createElement('img');
+  imgEl.src = omrCalib.img.src; imgEl.id='omrRefImgEl';
+  imgEl.addEventListener('click', omrImageClick);
+  imgEl.onload = omrRenderMarkers;
+  wrap.appendChild(imgEl);
+}
+function omrRenderMarkers(){
+  const wrap = document.getElementById('omrRefWrap');
+  const imgEl = document.getElementById('omrRefImgEl');
+  if(!wrap || !imgEl || !imgEl.clientWidth) return;
+  wrap.querySelectorAll('.omr-marker').forEach(m=>m.remove());
+  const sx = imgEl.clientWidth/omrCalib.natW, sy = imgEl.clientHeight/omrCalib.natH;
+  const labels = {TL:'1',TR:'2',BR:'3',BL:'4'};
+  for(const key of ['TL','TR','BR','BL']){
+    const pt = omrCalib.corners && omrCalib.corners[key];
+    if(!pt) continue;
+    const m = document.createElement('div'); m.className='omr-marker';
+    m.style.left=(pt.x*sx)+'px'; m.style.top=(pt.y*sy)+'px'; m.textContent=labels[key];
+    wrap.appendChild(m);
+  }
+  if(omrCalib.pending){
+    ['rowA','rowE','lastRowA'].forEach((k,i)=>{
+      const pt = omrCalib.pending[k];
+      if(pt){ const m=document.createElement('div'); m.className='omr-marker calib'; m.style.left=(pt.x*sx)+'px'; m.style.top=(pt.y*sy)+'px'; m.textContent=(i+1); wrap.appendChild(m); }
+    });
+  }
+}
+function showOmrHint(text){ const el=document.getElementById('omrPickHint'); if(el){ el.textContent=text; el.style.display='block'; } }
+function hideOmrHint(){ const el=document.getElementById('omrPickHint'); if(el) el.style.display='none'; }
+function omrHintTextForStep(step, p){
+  if(step===0) return `Click bubble "A" for item #${p.startItem} on the photo.`;
+  if(step===1) return `Click bubble "E" for item #${p.startItem} (same row).`;
+  return `Click bubble "A" for item #${p.endItem} (last row of this column).`;
+}
+function omrStartFixCorner(key){
+  omrPickMode = {type:'corner', key};
+  document.getElementById('omrRefWrap').classList.add('picking');
+  showOmrHint('Click the correct location for that corner square on the photo.');
+}
+function omrStartAddColumn(){
+  const start = parseInt(document.getElementById('omrColStart').value);
+  const end = parseInt(document.getElementById('omrColEnd').value);
+  if(!start || !end || end<start){ toast('Enter a valid item range, e.g. 1 to 10.'); return; }
+  if(!omrCalib.corners || !['TL','TR','BR','BL'].every(k=>omrCalib.corners[k])){ toast('Set all 4 corners first.'); return; }
+  omrCalib.pending = {startItem:start, endItem:end, step:0};
+  omrPickMode = {type:'column', step:0};
+  document.getElementById('omrRefWrap').classList.add('picking');
+  showOmrHint(omrHintTextForStep(0, omrCalib.pending));
+}
+function omrImageClick(evt){
+  if(!omrPickMode) return;
+  const imgEl = document.getElementById('omrRefImgEl');
+  const [nx,ny] = getNaturalClickCoords(imgEl, evt);
+  if(omrPickMode.type==='corner'){
+    omrCalib.corners[omrPickMode.key] = {x:nx,y:ny};
+    omrPickMode=null; document.getElementById('omrRefWrap').classList.remove('picking'); hideOmrHint();
+    omrRenderMarkers(); toast('Corner updated.');
+  } else if(omrPickMode.type==='column'){
+    const steps=['rowA','rowE','lastRowA'];
+    omrCalib.pending[steps[omrPickMode.step]] = {x:nx,y:ny};
+    omrPickMode.step++;
+    if(omrPickMode.step>=3){
+      finalizeOmrColumn(); omrPickMode=null; document.getElementById('omrRefWrap').classList.remove('picking'); hideOmrHint();
+    } else { showOmrHint(omrHintTextForStep(omrPickMode.step, omrCalib.pending)); }
+    omrRenderMarkers();
+  }
+}
+function finalizeOmrColumn(){
+  const t = tests.find(x=>x.id===omrCalib.testId);
+  if(!t) return;
+  const cornersArr = [omrCalib.corners.TL, omrCalib.corners.TR, omrCalib.corners.BR, omrCalib.corners.BL].map(p=>[p.x,p.y]);
+  const unitSquare = [[0,0],[1,0],[1,1],[0,1]];
+  const Hinv = computeHomography(cornersArr, unitSquare);
+  function toUnit(pt){ const [u,v]=applyH(Hinv, pt.x, pt.y); return {u,v}; }
+  const col = { startItem:omrCalib.pending.startItem, endItem:omrCalib.pending.endItem,
+    rowA:toUnit(omrCalib.pending.rowA), rowE:toUnit(omrCalib.pending.rowE), lastRowA:toUnit(omrCalib.pending.lastRowA) };
+  t.omrColumns = t.omrColumns || [];
+  t.omrColumns.push(col);
+  save(DB_KEYS.tests, tests);
+  omrCalib.pending = null;
+  omrRenderColumnsList();
+  toast('Column calibrated: items '+col.startItem+'–'+col.endItem);
+}
+function omrRemoveColumn(testId, idx){
+  const t = tests.find(x=>x.id===testId);
+  if(!t || !t.omrColumns) return;
+  t.omrColumns.splice(idx,1); save(DB_KEYS.tests, tests); omrRenderColumnsList();
+}
+function omrRenderColumnsList(){
+  const t = tests.find(x=>x.id===omrCalib.testId) || tests.find(x=>x.id===activeKeyTestId);
+  const listEl = document.getElementById('omrColumnsList');
+  if(!t || !listEl) return;
+  const cols = t.omrColumns||[];
+  listEl.innerHTML = cols.map((c,i)=>`<span class="omr-col-chip">Items ${c.startItem}–${c.endItem} <button class="btn btn-danger btn-sm" style="padding:2px 8px;" onclick="omrRemoveColumn('${t.id}',${i})">✕</button></span>`).join('') || '<span class="helptext">No columns calibrated yet.</span>';
+}
+
+/* ---------- OMR SCANNING (Scan view) ---------- */
+let scanOmr = {corners:null, img:null};
+
+function omrScanDetect(){
+  if(!currentImageData) return;
+  const img = new Image();
+  img.onload = ()=>{
+    scanOmr.img = img;
+    scanOmr.corners = detectCorners(img);
+    omrRenderScanMarkers();
+    const missing = ['TL','TR','BR','BL'].filter(k=>!scanOmr.corners[k]);
+    document.getElementById('omrScanStatus').textContent = missing.length ? 'Could not find all corners automatically — use the buttons below to tap the missing ones.' : 'Corners found — check they look right, then score.';
+    document.getElementById('omrScoreBtn').style.display='inline-block';
+  };
+  img.src = currentImageData;
+}
+function omrRenderScanMarkers(){
+  const wrap = document.getElementById('omrScanWrap');
+  wrap.innerHTML=''; wrap.classList.add('omr-wrap');
+  const imgEl = document.createElement('img');
+  imgEl.src = currentImageData; imgEl.id='omrScanImgEl';
+  imgEl.addEventListener('click', omrScanImageClick);
+  imgEl.onload = ()=>{
+    const sx = imgEl.clientWidth/scanOmr.img.naturalWidth, sy = imgEl.clientHeight/scanOmr.img.naturalHeight;
+    const labels = {TL:'1',TR:'2',BR:'3',BL:'4'};
+    for(const key of ['TL','TR','BR','BL']){
+      const pt = scanOmr.corners && scanOmr.corners[key];
+      if(!pt) continue;
+      const m = document.createElement('div'); m.className='omr-marker';
+      m.style.left=(pt.x*sx)+'px'; m.style.top=(pt.y*sy)+'px'; m.textContent=labels[key];
+      wrap.appendChild(m);
+    }
+  };
+  wrap.appendChild(imgEl);
+  const btnWrap = document.getElementById('omrScanCornerBtns');
+  btnWrap.innerHTML = ['TL','TR','BR','BL'].map(k=>`<button class="btn btn-outline btn-sm" onclick="omrScanFixCorner('${k}')">Fix ${k}</button>`).join('');
+}
+let scanPickCorner = null;
+function omrScanFixCorner(key){
+  scanPickCorner = key;
+  document.getElementById('omrScanWrap').classList.add('picking');
+  showElHint('omrScanPickHint', 'Click the correct spot for this corner on the photo.');
+}
+function showElHint(id,text){ const el=document.getElementById(id); if(el){el.textContent=text; el.style.display='block';} }
+function omrScanImageClick(evt){
+  if(!scanPickCorner) return;
+  const imgEl = document.getElementById('omrScanImgEl');
+  const [nx,ny] = getNaturalClickCoords(imgEl, evt);
+  scanOmr.corners[scanPickCorner] = {x:nx,y:ny};
+  scanPickCorner=null; document.getElementById('omrScanWrap').classList.remove('picking');
+  document.getElementById('omrScanPickHint').style.display='none';
+  omrRenderScanMarkers();
+}
+
+function sampleDarkness(ctx, x, y, radius){
+  const rx = Math.max(2,Math.round(radius));
+  const sx = Math.max(0, Math.round(x-rx)), sy = Math.max(0, Math.round(y-rx));
+  const sw = rx*2, sh = rx*2;
+  let data;
+  try{ data = ctx.getImageData(sx, sy, sw, sh).data; } catch(e){ return 255; }
+  let total=0, count=0;
+  for(let i=0;i<data.length;i+=4){ total += data[i]*0.299+data[i+1]*0.587+data[i+2]*0.114; count++; }
+  return count ? total/count : 255;
+}
+
+function omrScoreSheet(){
+  const t = tests.find(x=>x.id===document.getElementById('scanTestSelect').value);
+  if(!t){ toast('Select a test first.'); return; }
+  if(!t.omrColumns || !t.omrColumns.length){ toast('This test has no bubble-sheet calibration yet. Set it up in Answer Keys.'); return; }
+  if(!scanOmr.corners || !['TL','TR','BR','BL'].every(k=>scanOmr.corners[k])){ toast('All 4 corners must be set first.'); return; }
+
+  const {ctx, scale} = makeWorkingCanvas(scanOmr.img, 1600);
+  const dst = ['TL','TR','BR','BL'].map(k=>[scanOmr.corners[k].x*scale, scanOmr.corners[k].y*scale]);
+  const unitSquare = [[0,0],[1,0],[1,1],[0,1]];
+  const H = computeHomography(unitSquare, dst);
+
+  const mcqQuestions = t.questions.filter(q=>q.type==='mcq');
+  let filled=0, blank=0;
+  mcqQuestions.forEach((q, idx)=>{
+    const itemNum = idx+1;
+    const col = t.omrColumns.find(c=>itemNum>=c.startItem && itemNum<=c.endItem);
+    const el = document.getElementById('ans_'+q.id);
+    if(!col || !el) return;
+    const span = (col.endItem - col.startItem) || 1;
+    const frac = (itemNum - col.startItem)/span;
+    const rowU = col.rowA.u + (col.lastRowA.u-col.rowA.u)*frac;
+    const rowV = col.rowA.v + (col.lastRowA.v-col.rowA.v)*frac;
+    const stepU = (col.rowE.u-col.rowA.u)/4, stepV = (col.rowE.v-col.rowA.v)/4;
+    const centers = [];
+    for(let opt=0; opt<5; opt++){
+      const u = rowU+stepU*opt, v = rowV+stepV*opt;
+      centers.push(applyH(H,u,v));
+    }
+    const radius = dist(centers[0],centers[1])/2 * 0.22;
+    const darks = centers.map(c=>sampleDarkness(ctx, c[0], c[1], radius));
+    let bestIdx=0; for(let i=1;i<darks.length;i++) if(darks[i]<darks[bestIdx]) bestIdx=i;
+    const sorted = [...darks].sort((a,b)=>a-b);
+    const isDarkEnough = sorted[0] < 175;
+    const isDistinct = (sorted[1]-sorted[0]) > 12;
+    if(isDarkEnough && isDistinct){ el.value = String.fromCharCode(65+bestIdx); filled++; }
+    else { el.value=''; blank++; }
+  });
+  recomputeLive();
+  document.getElementById('omrScanStatus').textContent = `Scored ${filled} of ${mcqQuestions.length} multiple-choice item(s) automatically.` + (blank? ` ${blank} were unclear — please check and fill manually.` : '');
+  toast('Bubble sheet scored — please glance over the results before saving.');
+}
+
+function renderScanTestOptions(){
+  const sel = document.getElementById('scanTestSelect');
+  sel.innerHTML = tests.map(t=>`<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('') || '<option value="">No answer keys — create one first</option>';
+  onScanTestChange();
+}
+function onScanTestChange(){
+  const t = tests.find(x=>x.id===document.getElementById('scanTestSelect').value);
+  const container = document.getElementById('answerFields');
+  if(!t){ container.innerHTML='<div class="empty-note">Select a test above to load its questions.</div>'; return; }
+  container.innerHTML = t.questions.map((q,i)=>{
+    let input='';
+    if(q.type==='mcq') input = `<select id="ans_${q.id}" onchange="recomputeLive()"><option value="">–</option>${q.options.map((o,idx)=>`<option value="${String.fromCharCode(65+idx)}">${String.fromCharCode(65+idx)}. ${escapeHtml(o)}</option>`).join('')}</select>`;
+    else if(q.type==='truefalse') input = `<select id="ans_${q.id}" onchange="recomputeLive()"><option value="">–</option><option value="True">True</option><option value="False">False</option></select>`;
+    else if(q.type==='enumeration') input = `<textarea id="ans_${q.id}" placeholder="Answer given (comma-separated)" onchange="recomputeLive()"></textarea>`;
+    else input = `<textarea id="ans_${q.id}" placeholder="Essay transcript (auto-filled from OCR if detected)"></textarea><div class="row" style="margin-top:4px;align-items:center;"><label style="font-size:11px;color:var(--text-secondary);">Manual score:</label><input class="mono" type="number" min="0" max="${q.points}" id="score_${q.id}" style="width:60px;" onchange="recomputeLive()"><span class="helptext">/ ${q.points}</span></div>`;
+    return `<div class="field"><label>Q${i+1} — ${escapeHtml(q.text||'(untitled)')} <span class="qtype-tag">${q.type}</span></label>${input}</div>`;
+  }).join('');
+  const isBubble = t.sheetType==='bubble';
+  document.getElementById('ocrBlock').style.display = isBubble ? 'none' : 'block';
+  document.getElementById('omrScanBlock').style.display = isBubble ? 'block' : 'none';
+  if(isBubble){
+    const hasCalib = t.omrColumns && t.omrColumns.length;
+    document.getElementById('omrScanStatus').textContent = hasCalib ? '' : 'This test has no bubble-sheet calibration yet — set it up in Answer Keys first.';
+  }
+  recomputeLive();
+}
+
+const dz = document.getElementById('dropzone');
+dz.addEventListener('click', (e)=>{ if(e.target.id!=='fileInput') document.getElementById('fileInput').click(); });
+dz.addEventListener('dragover', e=>{e.preventDefault();});
+dz.addEventListener('drop', e=>{e.preventDefault(); if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);});
+
+function handleFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    currentImageData = e.target.result;
+    const img = document.getElementById('preview');
+    img.src = currentImageData; img.style.display='block';
+    document.getElementById('dzPrompt').style.display='none';
+    document.getElementById('runOcrBtn').disabled=false;
+    document.getElementById('detectCornersBtn').disabled=false;
+    scanOmr = {corners:null, img:null};
+    document.getElementById('omrScanWrap').innerHTML='';
+    document.getElementById('omrScanCornerBtns').innerHTML='';
+    document.getElementById('omrScoreBtn').style.display='none';
+    document.getElementById('omrScanStatus').textContent='';
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runOCR(){
+  if(!currentImageData) return;
+  const statusEl = document.getElementById('ocrStatus');
+  document.getElementById('runOcrBtn').disabled = true;
+  statusEl.textContent = 'Reading sheet… this can take a bit on first run.';
+  try{
+    const result = await Tesseract.recognize(currentImageData, 'eng', {
+      logger: m=>{ if(m.status==='recognizing text') statusEl.textContent = 'Reading sheet… ' + Math.round(m.progress*100) + '%'; }
+    });
+    currentOcrText = result.data.text || '';
+    document.getElementById('ocrText').textContent = currentOcrText.trim() || '(no text detected — try a clearer photo)';
+    statusEl.textContent = 'Done. Please verify the fields below — OCR is not perfect.';
+    autofillFromOcr();
+  }catch(err){
+    statusEl.textContent = 'OCR failed: ' + err.message;
+  }
+  document.getElementById('runOcrBtn').disabled = false;
+}
+
+function autofillFromOcr(){
+  const lines = currentOcrText.split('\n').map(l=>l.trim()).filter(Boolean);
+  // heuristic: find ID and Name lines
+  let idMatch = currentOcrText.match(/(?:ID|Emp(?:loyee)?\s*(?:No|ID)?)[\s:#-]*([A-Za-z0-9\-]{3,15})/i);
+  let nameMatch = currentOcrText.match(/Name[\s:]*([A-Za-z.\-\s]{3,40})/i);
+  if(idMatch) document.getElementById('empId').value = idMatch[1].trim();
+  if(nameMatch) document.getElementById('empName').value = nameMatch[1].trim().split('\n')[0];
+
+  const t = tests.find(x=>x.id===document.getElementById('scanTestSelect').value);
+  if(!t) return;
+  t.questions.forEach((q,i)=>{
+    const num = i+1;
+    const re = new RegExp('(?:^|\\n)\\s*'+num+'\\s*[\\.\\)\\:]\\s*([^\\n]+)', 'i');
+    const m = currentOcrText.match(re);
+    if(!m) return;
+    const val = m[1].trim();
+    const el = document.getElementById('ans_'+q.id);
+    if(!el) return;
+    if(q.type==='mcq'){
+      const letter = (val.match(/[A-Da-d]/)||[])[0];
+      if(letter) el.value = letter.toUpperCase();
+    } else if(q.type==='truefalse'){
+      if(/true|^t\b/i.test(val)) el.value='True'; else if(/false|^f\b/i.test(val)) el.value='False';
+    } else {
+      el.value = val;
+    }
+  });
+  recomputeLive();
+}
+
+function gradeEnumeration(given, key, points){
+  const keyItems = key.split(',').map(s=>s.trim()).filter(Boolean);
+  if(!keyItems.length) return 0;
+  const givenItems = given.split(/[,\n]/).map(s=>s.trim().toLowerCase()).filter(Boolean);
+  let matched = 0;
+  keyItems.forEach(k=>{
+    const alts = k.toLowerCase().split('|').map(s=>s.trim());
+    if(givenItems.some(g=> alts.includes(g))) matched++;
+  });
+  return Math.round((matched/keyItems.length)*points*100)/100;
+}
+
+function computeScore(t){
+  let earned=0, max=0, needsReview=false;
+  t.questions.forEach(q=>{
+    max += Number(q.points)||0;
+    const el = document.getElementById('ans_'+q.id);
+    const given = el ? el.value : '';
+    if(q.type==='mcq'){ if(given && given===q.correct) earned += Number(q.points); }
+    else if(q.type==='truefalse'){ if(given && given===q.correct) earned += Number(q.points); }
+    else if(q.type==='enumeration'){ earned += gradeEnumeration(given||'', q.correct||'', Number(q.points)||0); }
+    else if(q.type==='essay'){
+      const scoreEl = document.getElementById('score_'+q.id);
+      const val = scoreEl && scoreEl.value !== '' ? parseFloat(scoreEl.value) : null;
+      if(val===null) needsReview = true; else earned += Math.min(val, Number(q.points));
+    }
+  });
+  const percent = max>0 ? Math.round((earned/max)*1000)/10 : 0;
+  return {earned, max, percent, needsReview};
+}
+
+function recomputeLive(){
+  const t = tests.find(x=>x.id===document.getElementById('scanTestSelect').value);
+  const live = document.getElementById('livePercent');
+  if(!t){ live.textContent='–'; return; }
+  const r = computeScore(t);
+  live.textContent = r.percent + '% (' + r.earned + '/' + r.max + ')' + (r.needsReview? ' — essay pending':'');
+}
+
+function saveRecord(){
+  const t = tests.find(x=>x.id===document.getElementById('scanTestSelect').value);
+  if(!t){ toast('Select a test first.'); return; }
+  const empId = document.getElementById('empId').value.trim();
+  const empName = document.getElementById('empName').value.trim();
+  if(!empId || !empName){ toast('Employee ID and Name are required.'); return; }
+  const r = computeScore(t);
+  const answers = {};
+  t.questions.forEach(q=>{ const el=document.getElementById('ans_'+q.id); answers[q.id]= el?el.value:''; });
+
+  const record = {
+    id: 'r'+Date.now(),
+    testId: t.id, testName: t.name,
+    phase: document.getElementById('scanPhase').value,
+    employeeId: empId, employeeName: empName,
+    answers, earned: r.earned, max: r.max, percent: r.percent,
+    status: r.needsReview ? 'pending_review' : 'completed',
+    synced: false,
+    timestamp: new Date().toISOString(),
+    ocrText: currentOcrText
+  };
+  records.push(record); save(DB_KEYS.records, records);
+  toast('Result saved.');
+  attemptSync(record);
+
+  // reset form
+  document.getElementById('empId').value=''; document.getElementById('empName').value='';
+  document.getElementById('preview').style.display='none'; document.getElementById('dzPrompt').style.display='block';
+  document.getElementById('runOcrBtn').disabled=true; currentImageData=null; currentOcrText='';
+  document.getElementById('ocrText').textContent='No scan yet.'; document.getElementById('ocrStatus').textContent='';
+  onScanTestChange();
+  renderDashboard();
+}
+
+/* ---------- SYNC ---------- */
+async function attemptSync(record){
+  if(!settings.scriptUrl || !navigator.onLine) return;
+  try{
+    await fetch(settings.scriptUrl, {
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify(record)
+    });
+    record.synced = true; save(DB_KEYS.records, records);
+    updateSyncLabel();
+  }catch(e){ /* stays queued */ }
+}
+async function syncNow(silent){
+  if(!settings.scriptUrl){ if(!silent) toast('Add your Apps Script URL in Settings first.'); return; }
+  const pending = records.filter(r=>!r.synced);
+  if(!pending.length){ if(!silent) toast('Nothing to sync.'); return; }
+  if(!silent) document.getElementById('syncStatusMsg').textContent = 'Syncing '+pending.length+' record(s)...';
+  for(const r of pending){ await attemptSync(r); }
+  if(!silent) document.getElementById('syncStatusMsg').textContent = 'Sync complete.';
+  updateSyncLabel(); renderRecordsView();
+}
+function updateSyncLabel(){
+  const pending = records.filter(r=>!r.synced).length;
+  document.getElementById('syncLabel').textContent = pending ? pending+' pending sync' : 'All synced';
+}
+
+/* ---------- DASHBOARD ---------- */
+function renderDashboard(){
+  const today = new Date().toDateString();
+  const todays = records.filter(r=> new Date(r.timestamp).toDateString()===today);
+  const uniqueToday = new Set(todays.map(r=>r.employeeId)).size;
+  document.getElementById('statTestedToday').textContent = uniqueToday;
+
+  const pendingCount = records.filter(r=>r.status==='pending_review').length;
+  document.getElementById('statPending').textContent = pendingCount;
+  document.getElementById('pendingBadge').textContent = pendingCount;
+
+  const pre = records.filter(r=>r.phase==='Pre-test');
+  const post = records.filter(r=>r.phase==='Post-test');
+  document.getElementById('statPre').innerHTML = (pre.length? Math.round(avg(pre.map(r=>r.percent))*10)/10 : '–') + '<span class="unit">%</span>';
+  document.getElementById('statPost').innerHTML = (post.length? Math.round(avg(post.map(r=>r.percent))*10)/10 : '–') + '<span class="unit">%</span>';
+
+  const withPassingInfo = records.map(r=>({r, t: tests.find(t=>t.id===r.testId)})).filter(x=>x.t);
+  const passCount = withPassingInfo.filter(x=> x.r.percent >= (x.t.passingScore ?? settings.passingScore ?? 75)).length;
+  document.getElementById('statPass').innerHTML = (withPassingInfo.length? Math.round((passCount/withPassingInfo.length)*1000)/10 : '–') + '<span class="unit">%</span>';
+
+  const evalRate = records.length ? Math.round((records.filter(r=>r.status==='completed').length/records.length)*1000)/10 : '–';
+  document.getElementById('statEval').innerHTML = evalRate + '<span class="unit">%</span>';
+
+  const recent = [...records].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp)).slice(0,8);
+  document.getElementById('recentScans').innerHTML = recent.map(r=>{
+    const t = tests.find(t=>t.id===r.testId);
+    const passing = t?.passingScore ?? settings.passingScore ?? 75;
+    let badgeClass = 'review', badgeText='Review';
+    if(r.status==='completed'){ if(r.percent>=passing){badgeClass='pass';badgeText='Passed';} else {badgeClass='fail';badgeText='Failed';} }
+    return `<div class="stub">
+      <div class="id">${escapeHtml(r.employeeId)}</div>
+      <div class="name">${escapeHtml(r.employeeName)}</div>
+      <div class="score mono">${r.percent}%</div>
+      <div class="stamp-badge ${badgeClass}">${badgeText}</div>
+    </div>`;
+  }).join('') || '<div class="empty-note">No scans yet. Go to <strong>Scan Answer Sheet</strong> to check your first result.</div>';
+
+  updateSyncLabel();
+}
+function avg(arr){ return arr.reduce((a,b)=>a+b,0)/arr.length; }
+
+/* ---------- RECORDS VIEW ---------- */
+function renderRecordsView(){
+  const tbody = document.getElementById('recordsTable');
+  const sorted = [...records].sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
+  tbody.innerHTML = sorted.map(r=>`
+    <tr>
+      <td class="mono">${escapeHtml(r.employeeId)}</td>
+      <td>${escapeHtml(r.employeeName)}</td>
+      <td>${escapeHtml(r.testName)}</td>
+      <td>${r.phase}</td>
+      <td class="mono">${r.percent}%</td>
+      <td><span class="status-pill ${r.status}">${r.status==='completed'?'Completed':'Pending Review'}</span></td>
+      <td><span class="status-pill ${r.synced?'synced':'unsynced'}">${r.synced?'Synced':'Not synced'}</span></td>
+      <td>${r.status==='pending_review'?`<button class="btn btn-outline btn-sm" onclick="reviewRecord('${r.id}')">Grade Essay</button>`:''}</td>
+    </tr>`).join('') || `<tr><td colspan="8" class="empty-note">No records yet.</td></tr>`;
+}
+function reviewRecord(id){
+  const r = records.find(x=>x.id===id); const t = tests.find(x=>x.id===r.testId);
+  if(!r||!t) return;
+  const essays = t.questions.filter(q=>q.type==='essay');
+  let anyMissing=false;
+  essays.forEach(q=>{
+    const existing = r.answers[q.id] || '';
+    const val = prompt(`Essay — ${q.text}\n\nTranscript:\n${existing}\n\nEnter score (0–${q.points}):`);
+    if(val===null){ anyMissing=true; return; }
+    const num = Math.min(parseFloat(val)||0, q.points);
+    r._essayScores = r._essayScores || {};
+    r._essayScores[q.id] = num;
+  });
+  // recompute total
+  let earned=0, max=0, needsReview=false;
+  t.questions.forEach(q=>{
+    max += Number(q.points);
+    if(q.type==='essay'){
+      const s = r._essayScores?.[q.id];
+      if(s===undefined) needsReview=true; else earned+=s;
+    } else if(q.type==='mcq' || q.type==='truefalse'){
+      if(r.answers[q.id]===q.correct) earned+=Number(q.points);
+    } else if(q.type==='enumeration'){
+      earned += gradeEnumeration(r.answers[q.id]||'', q.correct||'', Number(q.points));
+    }
+  });
+  r.earned=earned; r.max=max; r.percent= max>0?Math.round((earned/max)*1000)/10:0;
+  r.status = needsReview ? 'pending_review' : 'completed';
+  r.synced = false;
+  save(DB_KEYS.records, records);
+  attemptSync(r);
+  renderRecordsView(); renderDashboard();
+}
+
+/* ---------- SETTINGS ---------- */
+function saveSettings(){
+  settings.scriptUrl = document.getElementById('scriptUrl').value.trim();
+  settings.passingScore = parseFloat(document.getElementById('passingScore').value)||75;
+  save(DB_KEYS.settings, settings);
+  toast('Settings saved.');
+}
+function clearAllData(){
+  if(!confirm('This deletes all local answer keys and records. This cannot be undone unless you have exported a backup. Continue?')) return;
+  localStorage.removeItem(DB_KEYS.tests); localStorage.removeItem(DB_KEYS.records);
+  tests=[]; records=[]; renderDashboard(); renderKeysView(); renderRecordsView();
+  toast('All local data cleared.');
+}
+function exportJSON(){
+  const blob = new Blob([JSON.stringify({tests,records,settings},null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'hr-assessment-backup-'+new Date().toISOString().slice(0,10)+'.json'; a.click();
+}
+function importJSON(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      if(data.tests) { tests = data.tests; save(DB_KEYS.tests, tests); }
+      if(data.records) { records = data.records; save(DB_KEYS.records, records); }
+      if(data.settings) { settings = data.settings; save(DB_KEYS.settings, settings); }
+      toast('Backup imported.'); renderDashboard(); renderKeysView(); renderRecordsView();
+    }catch(err){ toast('Import failed: invalid file.'); }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- UTIL ---------- */
+function escapeHtml(s){ return (s||'').toString().replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function escapeAttr(s){ return escapeHtml(s).replace(/'/g,'&#39;'); }
+
+/* ---------- SEED EXAMPLE (only if empty) ---------- */
+if(tests.length===0){
+  tests.push({
+    id:'t_sample', name:'Sample: Onboarding Training', passingScore:75,
+    questions:[
+      {id:'q1', type:'mcq', text:'What is the standard probationary period?', options:['3 months','6 months','1 year','No fixed period'], correct:'B', points:1},
+      {id:'q2', type:'truefalse', text:'Employees may take a leave without prior notice.', correct:'False', points:1},
+      {id:'q3', type:'enumeration', text:'Name two core company values.', correct:'Integrity, Teamwork|Collaboration', points:2},
+      {id:'q4', type:'essay', text:'Describe how you would handle a workplace conflict.', points:10, rubric:'Look for: acknowledges issue, communicates directly, escalates appropriately.'}
+    ]
+  });
+  save(DB_KEYS.tests, tests);
+}
+
+/* ---------- INIT ---------- */
+document.getElementById('scriptUrl').value = settings.scriptUrl||'';
+document.getElementById('passingScore').value = settings.passingScore ?? 75;
+renderDashboard();
+updateNetStatus();
+
+/* ---------- PWA: SERVICE WORKER + INSTALL PROMPT ---------- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('./service-worker.js').catch(()=>{ /* fine if unsupported host (e.g. plain file://) */ });
+  });
+}
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById('installBtn');
+  if(btn) btn.style.display='inline-block';
+});
+function triggerInstall(){
+  if(deferredInstallPrompt){ deferredInstallPrompt.prompt(); deferredInstallPrompt=null; }
+  else toast('Use your browser\'s "Add to Home Screen" option from the share/menu button.');
+}
+</script>
+</body>
+</html>
